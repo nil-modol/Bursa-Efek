@@ -1,0 +1,2301 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BursaEdu — Simulasi Bursa Efek Indonesia</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  /* ===== DESIGN TOKENS ===== */
+  :root {
+    --bg-deep:      #0a0e1a;
+    --bg-panel:     #111827;
+    --bg-card:      #1a2235;
+    --bg-hover:     #1e2d45;
+    --border:       #1e3a5f;
+    --border-light: #2a4a72;
+    --accent:       #0ea5e9;
+    --accent-glow:  #0ea5e940;
+    --gold:         #f59e0b;
+    --green:        #22c55e;
+    --green-dim:    #15803d40;
+    --red:          #ef4444;
+    --red-dim:      #b91c1c40;
+    --text:         #e2e8f0;
+    --text-muted:   #64748b;
+    --text-dim:     #94a3b8;
+    --font-mono:    'Courier New', monospace;
+    --radius:       10px;
+    --shadow:       0 4px 24px rgba(0,0,0,0.5);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg-deep);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ===== SCROLLBAR ===== */
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: var(--bg-deep); }
+  ::-webkit-scrollbar-thumb { background: var(--border-light); border-radius: 3px; }
+
+  /* ===== TOP BAR ===== */
+  #topbar {
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    padding: 0 20px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    gap: 12px;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .logo-icon {
+    width: 34px;
+    height: 34px;
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+  }
+
+  .logo-text {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+  }
+
+  .logo-text span { color: var(--accent); }
+
+  #ticker-tape {
+    flex: 1;
+    overflow: hidden;
+    height: 100%;
+    display: flex;
+    align-items: center;
+  }
+
+  #ticker-inner {
+    display: flex;
+    gap: 28px;
+    animation: ticker 30s linear infinite;
+    white-space: nowrap;
+  }
+
+  @keyframes ticker {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-50%); }
+  }
+
+  .tick-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+  }
+
+  .tick-code { color: var(--text-dim); font-weight: 600; }
+  .tick-price { color: var(--text); }
+  .tick-change { font-size: 11px; }
+
+  #topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  #market-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  #clock {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+
+  /* ===== MAIN LAYOUT ===== */
+  #main {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    grid-template-rows: auto;
+    gap: 0;
+    min-height: calc(100vh - 56px);
+  }
+
+  #content-area {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+  }
+
+  #sidebar {
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  /* ===== CARDS ===== */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .card-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .card-title {
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .card-body { padding: 14px 16px; }
+
+  /* ===== USER PROFILE BANNER ===== */
+  #profile-banner {
+    background: linear-gradient(135deg, #0c1930 0%, #0a1628 100%);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 12px;
+  }
+
+  .stat-box {
+    text-align: center;
+  }
+
+  .stat-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .stat-value {
+    font-size: 16px;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    color: var(--text);
+  }
+
+  .stat-value.positive { color: var(--green); }
+  .stat-value.negative { color: var(--red); }
+  .stat-value.gold { color: var(--gold); }
+
+  /* ===== SETUP MODAL ===== */
+  #setup-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 20px;
+  }
+
+  #setup-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: 14px;
+    padding: 32px;
+    max-width: 420px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 0 60px rgba(14,165,233,0.15);
+  }
+
+  #setup-box h2 {
+    font-size: 22px;
+    margin-bottom: 6px;
+    color: var(--accent);
+  }
+
+  #setup-box p {
+    font-size: 13px;
+    color: var(--text-dim);
+    margin-bottom: 24px;
+    line-height: 1.6;
+  }
+
+  #setup-box input {
+    width: 100%;
+    padding: 12px 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 15px;
+    margin-bottom: 16px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  #setup-box input:focus { border-color: var(--accent); }
+
+  /* ===== BUTTONS ===== */
+  .btn {
+    padding: 10px 20px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    transition: all 0.15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .btn-primary:hover { background: #38bdf8; transform: translateY(-1px); }
+
+  .btn-buy {
+    background: var(--green);
+    color: #fff;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .btn-buy:hover { background: #16a34a; }
+
+  .btn-sell {
+    background: var(--red);
+    color: #fff;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .btn-sell:hover { background: #dc2626; }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+  }
+
+  .btn-ghost:hover { background: var(--bg-hover); color: var(--text); }
+
+  /* ===== STOCK TABLE ===== */
+  #stock-table-wrap {
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  thead th {
+    padding: 10px 12px;
+    text-align: left;
+    color: var(--text-muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  thead th.num { text-align: right; }
+
+  tbody tr {
+    border-bottom: 1px solid #111827;
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+
+  tbody tr:hover { background: var(--bg-hover); }
+  tbody tr.selected { background: rgba(14,165,233,0.08); }
+
+  tbody td {
+    padding: 11px 12px;
+    font-family: var(--font-mono);
+    white-space: nowrap;
+  }
+
+  .td-code {
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .td-name {
+    font-family: -apple-system, sans-serif;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .td-num { text-align: right; }
+
+  .price-up { color: var(--green); }
+  .price-down { color: var(--red); }
+  .price-same { color: var(--text-dim); }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .badge-up { background: var(--green-dim); color: var(--green); }
+  .badge-down { background: var(--red-dim); color: var(--red); }
+  .badge-flat { background: #1e293b; color: var(--text-muted); }
+
+  /* flash animation */
+  @keyframes flash-up {
+    0% { background-color: rgba(34,197,94,0.25); }
+    100% { background-color: transparent; }
+  }
+
+  @keyframes flash-down {
+    0% { background-color: rgba(239,68,68,0.25); }
+    100% { background-color: transparent; }
+  }
+
+  .flash-up { animation: flash-up 0.6s ease; }
+  .flash-down { animation: flash-down 0.6s ease; }
+
+  /* ===== CHART SECTION ===== */
+  #chart-section {
+    display: grid;
+    grid-template-columns: 1fr 260px;
+    gap: 14px;
+  }
+
+  #chart-wrap {
+    position: relative;
+    height: 240px;
+    padding: 12px 14px 14px;
+  }
+
+  #chart-wrap canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+  }
+
+  /* ===== TRADE PANEL ===== */
+  #trade-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .trade-stock-info {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .trade-code {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--accent);
+    font-family: var(--font-mono);
+  }
+
+  .trade-price {
+    font-size: 20px;
+    font-weight: 700;
+    font-family: var(--font-mono);
+  }
+
+  .lot-input-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .lot-input-wrap input {
+    flex: 1;
+    padding: 10px 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 15px;
+    font-family: var(--font-mono);
+    outline: none;
+    text-align: center;
+  }
+
+  .lot-input-wrap input:focus { border-color: var(--accent); }
+
+  .lot-btn {
+    width: 34px;
+    height: 34px;
+    background: var(--bg-hover);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: 700;
+    transition: background 0.15s;
+    flex-shrink: 0;
+  }
+
+  .lot-btn:hover { background: var(--border-light); }
+
+  .trade-calc {
+    background: var(--bg-panel);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+
+  .trade-calc-row {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 4px;
+    color: var(--text-dim);
+  }
+
+  .trade-calc-row.total {
+    border-top: 1px solid var(--border);
+    margin-top: 6px;
+    padding-top: 6px;
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  /* ===== PORTFOLIO TABLE ===== */
+  .portfolio-row {
+    display: grid;
+    grid-template-columns: 80px 1fr 1fr 1fr;
+    gap: 8px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    align-items: center;
+  }
+
+  .portfolio-row:last-child { border-bottom: none; }
+
+  .port-code {
+    font-weight: 700;
+    color: var(--accent);
+    font-family: var(--font-mono);
+  }
+
+  .port-lot {
+    color: var(--text-dim);
+    font-size: 11px;
+    margin-top: 2px;
+  }
+
+  .port-num {
+    text-align: right;
+    font-family: var(--font-mono);
+  }
+
+  /* ===== NEWS FEED ===== */
+  #news-feed { display: flex; flex-direction: column; gap: 0; }
+
+  .news-item {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    animation: slide-in 0.4s ease;
+    cursor: default;
+  }
+
+  @keyframes slide-in {
+    from { opacity: 0; transform: translateX(-10px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .news-item:last-child { border-bottom: none; }
+
+  .news-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+
+  .news-badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 3px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .news-badge.bull { background: var(--green-dim); color: var(--green); }
+  .news-badge.bear { background: var(--red-dim); color: var(--red); }
+  .news-badge.neutral { background: #1e293b; color: var(--text-muted); }
+
+  .news-time { font-size: 10px; color: var(--text-muted); margin-left: auto; }
+
+  .news-text { font-size: 12px; color: var(--text-dim); line-height: 1.5; }
+
+  .news-impact {
+    font-size: 11px;
+    margin-top: 4px;
+    font-weight: 600;
+  }
+
+  /* ===== LEADERBOARD ===== */
+  .lb-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .lb-row:last-child { border-bottom: none; }
+
+  .lb-rank {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+    width: 22px;
+    text-align: center;
+  }
+
+  .lb-rank.gold { color: var(--gold); }
+  .lb-rank.silver { color: #94a3b8; }
+  .lb-rank.bronze { color: #b45309; }
+
+  .lb-name { flex: 1; font-size: 13px; }
+  .lb-score { font-family: var(--font-mono); font-size: 12px; }
+
+  /* ===== SIDEBAR TABS ===== */
+  .side-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+
+  .side-tab {
+    padding: 10px 14px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+
+  .side-tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  .side-tab:hover { color: var(--text); }
+
+  .side-content { display: none; flex-direction: column; }
+  .side-content.active { display: flex; }
+
+  /* ===== EDUCATION SIDEBAR ===== */
+  .edu-section {
+    padding: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .edu-section h3 {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .edu-section p {
+    font-size: 12px;
+    color: var(--text-dim);
+    line-height: 1.7;
+  }
+
+  .edu-tip {
+    display: flex;
+    gap: 8px;
+    padding: 8px 0;
+    font-size: 12px;
+    color: var(--text-dim);
+    line-height: 1.5;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .edu-tip:last-child { border-bottom: none; }
+
+  .edu-tip-num {
+    color: var(--accent);
+    font-weight: 700;
+    flex-shrink: 0;
+    font-size: 13px;
+  }
+
+  .glossary-item {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .glossary-item:last-child { border-bottom: none; }
+
+  .glossary-term {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 3px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .glossary-def {
+    font-size: 11px;
+    color: var(--text-dim);
+    line-height: 1.6;
+  }
+
+  /* ===== TOOLTIP ===== */
+  .tooltip-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .info-icon {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--border-light);
+    color: var(--text-muted);
+    font-size: 9px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: help;
+    font-style: normal;
+  }
+
+  .tooltip-box {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1a2235;
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+    padding: 8px 10px;
+    width: 200px;
+    font-size: 11px;
+    color: var(--text-dim);
+    line-height: 1.6;
+    display: none;
+    z-index: 50;
+    pointer-events: none;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  }
+
+  .tooltip-wrap:hover .tooltip-box { display: block; }
+
+  /* ===== TOAST ===== */
+  #toast-container {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 500;
+  }
+
+  .toast {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: 10px;
+    padding: 12px 16px;
+    min-width: 240px;
+    max-width: 320px;
+    font-size: 13px;
+    box-shadow: var(--shadow);
+    animation: toast-in 0.3s ease;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .toast-icon { font-size: 18px; flex-shrink: 0; }
+  .toast-msg { line-height: 1.5; }
+
+  /* ===== HISTORY LOG ===== */
+  .hist-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+
+  .hist-row:last-child { border-bottom: none; }
+
+  .hist-type {
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .hist-buy { background: var(--green-dim); color: var(--green); }
+  .hist-sell { background: var(--red-dim); color: var(--red); }
+
+  .hist-detail { flex: 1; color: var(--text-dim); }
+
+  .hist-amount {
+    font-family: var(--font-mono);
+    color: var(--text);
+    text-align: right;
+  }
+
+  /* ===== MOBILE ===== */
+  #mobile-tabs {
+    display: none;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-panel);
+  }
+
+  #mobile-tabs .side-tab { flex: 1; text-align: center; justify-content: center; }
+
+  /* ===== USER CONTROLS ===== */
+  .user-controls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  #player-name-display {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  /* ===== QUIZ ===== */
+  #quiz-section {
+    background: linear-gradient(135deg, #0c1930, #0a1628);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .quiz-question {
+    font-size: 13px;
+    color: var(--text);
+    margin-bottom: 12px;
+    line-height: 1.6;
+  }
+
+  .quiz-options { display: flex; flex-direction: column; gap: 6px; }
+
+  .quiz-option {
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--text-dim);
+    transition: all 0.15s;
+    background: var(--bg-panel);
+  }
+
+  .quiz-option:hover { border-color: var(--accent); color: var(--text); background: var(--bg-hover); }
+  .quiz-option.correct { border-color: var(--green); background: var(--green-dim); color: var(--green); }
+  .quiz-option.wrong { border-color: var(--red); background: var(--red-dim); color: var(--red); }
+
+  .quiz-explanation {
+    font-size: 12px;
+    color: var(--text-dim);
+    padding: 8px;
+    background: var(--bg-panel);
+    border-radius: 7px;
+    margin-top: 10px;
+    line-height: 1.6;
+    display: none;
+  }
+
+  /* ===== PROGRESS BAR ===== */
+  .progress-bar {
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: 4px;
+  }
+
+  .progress-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--accent), #6366f1);
+    transition: width 0.3s ease;
+  }
+
+  /* ===== RESPONSIVE ===== */
+  @media (max-width: 768px) {
+    #main { grid-template-columns: 1fr; }
+    #sidebar { display: none; border-left: none; }
+    #sidebar.mobile-active { display: flex; }
+    #mobile-tabs { display: flex; }
+    #chart-section { grid-template-columns: 1fr; }
+    #profile-banner { grid-template-columns: 1fr 1fr; }
+    #trade-panel { display: none; }
+    #trade-panel.open { display: flex; }
+    .toast { min-width: 200px; }
+  }
+
+  @media (max-width: 480px) {
+    #topbar { padding: 0 12px; }
+    .logo-text { display: none; }
+    #profile-banner { padding: 12px; gap: 8px; }
+    .stat-value { font-size: 14px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- SETUP MODAL -->
+<div id="setup-modal">
+  <div id="setup-box">
+    <div style="font-size:40px;margin-bottom:12px">📈</div>
+    <h2>Selamat Datang di BursaEdu</h2>
+    <p>Simulasi Bursa Efek Indonesia untuk edukasi investasi saham. Mulai dengan modal virtual <strong>Rp 10.000.000</strong> dan pelajari cara berinvestasi tanpa risiko nyata!</p>
+    <p>By Daniel Rizky Pasaribu X-5 Absen 10</p>
+    <input type="text" id="name-input" placeholder="Masukkan nama Anda..." maxlength="20" />
+    <button class="btn btn-primary" style="width:100%;justify-content:center" onclick="startGame()">🚀 Mulai Simulasi</button>
+    <div style="margin-top:16px;font-size:11px;color:var(--text-muted)">Data disimpan di browser Anda secara lokal</div>
+  </div>
+</div>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <div class="logo">
+    <div class="logo-icon">📊</div>
+    <div class="logo-text">Bursa<span>Edu</span></div>
+  </div>
+  <div id="ticker-tape"><div id="ticker-inner"></div></div>
+  <div id="topbar-right">
+    <div id="market-status">
+      <div class="status-dot"></div>
+      <span>LIVE</span>
+    </div>
+    <div id="clock">--:--:--</div>
+    <button class="btn btn-ghost" style="padding:5px 10px;font-size:11px;flex-shrink:0" onclick="showResetModal()" title="Reset">⚙️ Reset</button>
+  </div>
+</div>
+
+<!-- RESET MODAL -->
+<div id="reset-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);align-items:center;justify-content:center;z-index:1000;padding:20px">
+  <div style="background:var(--bg-card);border:1px solid var(--border-light);border-radius:14px;padding:28px;max-width:380px;width:100%;box-shadow:0 0 60px rgba(239,68,68,0.15)">
+    <div style="font-size:32px;text-align:center;margin-bottom:10px">⚙️</div>
+    <h3 style="text-align:center;margin-bottom:6px;font-size:18px">Pengaturan Akun</h3>
+    <p style="text-align:center;font-size:12px;color:var(--text-muted);margin-bottom:20px">Pilih salah satu opsi di bawah</p>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <button class="btn" onclick="resetGame(false)" style="background:var(--bg-hover);border:1px solid var(--border-light);color:var(--text);width:100%;flex-direction:column;align-items:center;padding:12px 16px;gap:2px">
+        <span>🔄 Reset Portofolio dan Modal</span>
+        <span style="font-size:10px;font-weight:400;color:var(--text-muted)">Mulai ulang Rp 10.000.000 — nama dan leaderboard tetap</span>
+      </button>
+      <button class="btn" onclick="resetGame(true)" style="background:var(--red-dim);border:1px solid var(--red);color:var(--red);width:100%;flex-direction:column;align-items:center;padding:12px 16px;gap:2px">
+        <span>🗑️ Reset Total (Ganti Pemain)</span>
+        <span style="font-size:10px;font-weight:400;color:var(--text-muted)">Hapus semua data termasuk leaderboard</span>
+      </button>
+      <button class="btn btn-ghost" onclick="closeResetModal()" style="width:100%;justify-content:center">X Batal</button>
+    </div>
+  </div>
+</div>
+
+<!-- MOBILE TABS -->
+<div id="mobile-tabs">
+  <div class="side-tab active" onclick="showMobileTab('market')">📊 Pasar</div>
+  <div class="side-tab" onclick="showMobileTab('portfolio')">💼 Porto</div>
+  <div class="side-tab" onclick="showMobileTab('edu')">📚 Belajar</div>
+  <div class="side-tab" onclick="showMobileTab('news')">📰 Berita</div>
+</div>
+
+<!-- MAIN -->
+<div id="main">
+
+  <!-- CONTENT -->
+  <div id="content-area">
+
+    <!-- PROFILE BANNER -->
+    <div id="profile-banner">
+      <div class="stat-box">
+        <div class="stat-label">👤 Pemain</div>
+        <div id="player-name-display" style="font-size:14px;font-weight:700"></div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">
+          💵 Kas Tersedia
+          <div class="tooltip-wrap">
+            <span class="info-icon">i</span>
+            <div class="tooltip-box">Uang tunai yang dapat Anda gunakan untuk membeli saham saat ini.</div>
+          </div>
+        </div>
+        <div class="stat-value gold" id="stat-cash">Rp 0</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">
+          📦 Nilai Portofolio
+          <div class="tooltip-wrap">
+            <span class="info-icon">i</span>
+            <div class="tooltip-box">Total nilai saham yang Anda miliki berdasarkan harga pasar saat ini.</div>
+          </div>
+        </div>
+        <div class="stat-value" id="stat-portfolio">Rp 0</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">
+          📈 Total Aset
+          <div class="tooltip-wrap">
+            <span class="info-icon">i</span>
+            <div class="tooltip-box">Kas + Nilai Portofolio. Ini adalah total kekayaan Anda dalam simulasi.</div>
+          </div>
+        </div>
+        <div class="stat-value" id="stat-total">Rp 0</div>
+      </div>
+    </div>
+
+    <!-- STOCK TABLE -->
+    <div class="card" id="market-card">
+      <div class="card-header">
+        <div class="card-title">
+          📊 Daftar Harga Saham
+          <div class="tooltip-wrap">
+            <span class="info-icon">i</span>
+            <div class="tooltip-box">Harga saham diperbarui setiap 5 detik. Klik baris untuk memilih saham dan mulai transaksi.</div>
+          </div>
+        </div>
+        <div style="font-size:11px;color:var(--text-muted)" id="update-countdown">Update dalam 5s</div>
+      </div>
+      <div id="stock-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Kode</th>
+              <th>Nama Emiten</th>
+              <th class="num">Harga</th>
+              <th class="num">Perubahan</th>
+              <th class="num">% Hari Ini</th>
+              <th class="num">Volume
+                <div class="tooltip-wrap" style="display:inline-flex">
+                  <span class="info-icon">i</span>
+                  <div class="tooltip-box">Jumlah lot yang telah diperdagangkan. Volume tinggi menandakan minat investor besar.</div>
+                </div>
+              </th>
+              <th class="num">Lot Anda</th>
+            </tr>
+          </thead>
+          <tbody id="stock-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- CHART + TRADE -->
+    <div id="chart-section">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title" id="chart-title">📉 Grafik Harga</div>
+          <div class="tooltip-wrap">
+            <span class="info-icon">i</span>
+            <div class="tooltip-box">Grafik candlestick menampilkan pergerakan harga saham dari waktu ke waktu. Tren naik = potensi profit, tren turun = waspada.</div>
+          </div>
+        </div>
+        <div id="chart-wrap"><canvas id="priceChart"></canvas></div>
+      </div>
+
+      <div class="card" id="trade-panel">
+        <div class="card-header">
+          <div class="card-title">⚡ Transaksi</div>
+        </div>
+        <div class="card-body" style="display:flex;flex-direction:column;gap:12px">
+          <div>
+            <div class="trade-stock-info">
+              <div>
+                <div class="trade-code" id="trade-code">--</div>
+                <div style="font-size:11px;color:var(--text-muted)" id="trade-name">Pilih saham dari tabel</div>
+              </div>
+              <div class="trade-price" id="trade-price" style="color:var(--text-muted)">--</div>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:6px">
+              Jumlah Lot
+              <div class="tooltip-wrap" style="display:inline-flex">
+                <span class="info-icon">i</span>
+                <div class="tooltip-box">1 lot = 100 lembar saham. BEI menetapkan satuan perdagangan minimum 1 lot.</div>
+              </div>
+            </div>
+            <div class="lot-input-wrap">
+              <button class="lot-btn" onclick="adjustLot(-5)">−</button>
+              <input type="number" id="lot-input" value="1" min="1" oninput="updateTradeCalc()">
+              <button class="lot-btn" onclick="adjustLot(5)">+</button>
+            </div>
+          </div>
+          <div class="trade-calc">
+            <div class="trade-calc-row">
+              <span>Harga/lembar:</span>
+              <span id="calc-price">Rp --</span>
+            </div>
+            <div class="trade-calc-row">
+              <span>Lembar (lot × 100):</span>
+              <span id="calc-shares">--</span>
+            </div>
+            <div class="trade-calc-row">
+              <span>Komisi (0.3%):
+                <div class="tooltip-wrap" style="display:inline-flex;vertical-align:middle">
+                  <span class="info-icon">i</span>
+                  <div class="tooltip-box">Biaya transaksi broker. Beli: ~0.19%, Jual: ~0.29%. Di sini disimulasikan 0.3% flat.</div>
+                </div>
+              </span>
+              <span id="calc-fee">Rp --</span>
+            </div>
+            <div class="trade-calc-row total">
+              <span>Total:</span>
+              <span id="calc-total">Rp --</span>
+            </div>
+          </div>
+          <button class="btn btn-buy" onclick="executeTrade('buy')">🟢 Beli Saham</button>
+          <button class="btn btn-sell" onclick="executeTrade('sell')">🔴 Jual Saham</button>
+          <div style="font-size:11px;color:var(--text-muted);text-align:center" id="trade-msg"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PORTFOLIO -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          💼 Portofolio Saya
+          <div class="tooltip-wrap">
+            <span class="info-icon">i</span>
+            <div class="tooltip-box">Portofolio adalah kumpulan investasi saham yang Anda miliki. Diversifikasi portofolio membantu mengurangi risiko.</div>
+          </div>
+        </div>
+        <div id="port-summary" style="font-size:12px;color:var(--text-muted)"></div>
+      </div>
+      <div id="portfolio-list"></div>
+    </div>
+
+    <!-- HISTORY -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">📋 Riwayat Transaksi</div>
+        <button class="btn btn-ghost" style="padding:4px 10px;font-size:11px" onclick="clearHistory()">Hapus</button>
+      </div>
+      <div id="history-list"></div>
+    </div>
+
+    <!-- QUIZ -->
+    <div id="quiz-section" class="card">
+      <div class="card-header">
+        <div class="card-title">🎓 Kuis Investasi</div>
+        <div id="quiz-score-display" style="font-size:12px;color:var(--gold)">Skor: 0</div>
+      </div>
+      <div class="card-body">
+        <div id="quiz-area"></div>
+      </div>
+    </div>
+
+  </div><!-- /content-area -->
+
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+    <div class="side-tabs">
+      <div class="side-tab active" onclick="switchSideTab('news')">📰 Berita</div>
+      <div class="side-tab" onclick="switchSideTab('learn')">📚 Belajar</div>
+      <div class="side-tab" onclick="switchSideTab('glossary')">📖 Glosarium</div>
+      <div class="side-tab" onclick="switchSideTab('rank')">🏆 Ranking</div>
+    </div>
+
+    <!-- NEWS -->
+    <div class="side-content active" id="side-news">
+      <div id="news-feed"></div>
+    </div>
+
+    <!-- LEARN -->
+    <div class="side-content" id="side-learn">
+      <div class="edu-section">
+        <h3>📈 Apa itu Bursa Efek?</h3>
+        <p>Bursa Efek Indonesia (BEI) adalah pasar terorganisir tempat jual-beli saham dan surat berharga berlangsung. BEI dibuka Senin–Jumat, pukul 09.00–16.15 WIB. Setiap transaksi diawasi oleh Otoritas Jasa Keuangan (OJK).</p>
+      </div>
+      <div class="edu-section">
+        <h3>📉 Cara Membaca Grafik Saham</h3>
+        <p>Grafik garis menampilkan pergerakan harga dari waktu ke waktu. <strong>Tren naik (uptrend)</strong> = harga membentuk puncak lebih tinggi. <strong>Tren turun (downtrend)</strong> = harga membentuk lembah lebih rendah. <strong>Sideways</strong> = harga bergerak mendatar.</p>
+      </div>
+      <div class="edu-section">
+        <h3>💡 Tips Investasi Pemula</h3>
+        <div class="edu-tip">
+          <div class="edu-tip-num">1</div>
+          <div>Mulai dengan <strong>reksa dana indeks</strong> sebelum membeli saham individual — risikonya lebih rendah.</div>
+        </div>
+        <div class="edu-tip">
+          <div class="edu-tip-num">2</div>
+          <div><strong>Diversifikasi</strong>: jangan taruh semua uang di satu saham. Sebar ke 4–6 emiten berbeda.</div>
+        </div>
+        <div class="edu-tip">
+          <div class="edu-tip-num">3</div>
+          <div>Pahami <strong>fundamental perusahaan</strong>: laporan keuangan, rasio P/E, dan prospek bisnis.</div>
+        </div>
+        <div class="edu-tip">
+          <div class="edu-tip-num">4</div>
+          <div>Investasikan hanya uang yang <strong>tidak akan Anda butuhkan</strong> minimal 3–5 tahun ke depan.</div>
+        </div>
+        <div class="edu-tip">
+          <div class="edu-tip-num">5</div>
+          <div>Gunakan strategi <strong>Dollar Cost Averaging (DCA)</strong>: beli rutin setiap bulan tanpa melihat kondisi pasar.</div>
+        </div>
+        <div class="edu-tip">
+          <div class="edu-tip-num">6</div>
+          <div>Hindari <strong>FOMO (Fear of Missing Out)</strong>. Keputusan impulsif adalah musuh utama investor.</div>
+        </div>
+      </div>
+      <div class="edu-section">
+        <h3>⚖️ Risiko vs Imbal Hasil</h3>
+        <p>Investasi berisiko tinggi berpotensi imbal hasil lebih besar, namun juga kerugian lebih besar. <strong>Obligasi</strong> lebih aman dari saham. <strong>Deposito</strong> paling rendah risiko. Kenali profil risiko Anda sebelum berinvestasi.</p>
+      </div>
+      <div class="edu-section">
+        <h3>🏛️ Regulasi Pasar Modal</h3>
+        <p>BEI diatur oleh OJK (Otoritas Jasa Keuangan). KSEI (Kustodian Sentral Efek Indonesia) menyimpan saham Anda secara elektronik. Semua broker wajib terdaftar dan diawasi OJK untuk perlindungan investor.</p>
+      </div>
+      <div class="edu-section">
+        <h3>💰 Dividen & Capital Gain</h3>
+        <p><strong>Dividen</strong>: bagian laba perusahaan yang dibagikan ke pemegang saham (biasanya per kuartal/tahun). <strong>Capital Gain</strong>: keuntungan dari selisih harga beli dan jual saham. Keduanya dikenai pajak di Indonesia.</p>
+      </div>
+    </div>
+
+    <!-- GLOSSARY -->
+    <div class="side-content" id="side-glossary">
+      <div style="padding:14px">
+         <div class="glossary-item">
+          <div class="glossary-term">🏫SMAN 106 JAKARTA</div>
+          <div class="glossary-def">Love, Peace, And Respect</div>
+        </div>
+        <div class="glossary-item">
+          <div class="glossary-term">📦 Lot <span class="info-icon">i</span></div>
+          <div class="glossary-def">Satuan perdagangan saham di BEI. 1 lot = 100 lembar saham. Contoh: beli 1 lot BBCA @Rp9.500 = Rp950.000.</div>
+        </div>
+        <div class="glossary-item">
+          <div class="glossary-term">💼 Portofolio <span class="info-icon">i</span></div>
+          <div class="glossary-def">Kumpulan semua aset investasi yang Anda miliki, termasuk saham dari berbagai emiten.</div>
+        </div>
+        <div class="glossary-item">
+          <div class="glossary-term">📊 Emiten <span class="info-icon">i</span></div>
+          <div class="glossary-def">Perusahaan yang menerbitkan saham di bursa efek. Contoh: PT Bank BCA Tbk (BBCA).</div>
+        </div>
+        <div class="glossary-item">
+          <div class="glossary-term">🏦 Dividen <span class="info-icon">i</span></div>
+          <div class="glossary-def">Bagian keuntungan perusahaan yang dibagikan kepada pemegang saham, biasanya dalam bentuk tunai atau saham baru.</div>
+        </div>
+        <div class="glossary-item">
+          <div class="glossary-term">📈 Kapitalisasi Pasar <span class="info-icon">i</span></div>
+          <div class="glossary-def">Harga saham × total lembar beredar = nilai total perusahaan di pasar. Semakin besar = perusahaan lebih besar.</div>
+        </div>
+        <div class="glossary-item">
+          <div class="glossary-term">📉 Bearish & Bullish <span class="info-icon">i</span></div>
+          <div class="glossary-def">Bullish = sentimen pasar positif, harga cenderung naik. Bearish = sentimen negatif, harga cenderung turun.</div>
+        </div>
+        <div class="glossary-item">
+          <div class="glossary-term">💹 P/E Ratio <span class="info-icon">i</span></div>
+          <div class="glossary-def">Price to Earnings Ratio = harga saham ÷ laba per saham. P/E rendah bisa menandakan saham "murah" relatif terhadap kinerjanya.</div>
+        </div>
+        <div class="glossary-item">
+          <div class="glossary-term">⚡ Volume Perdagangan <span class="info-icon">i</span></div>
+          <div class="glossary-def">Jumlah saham/lot yang diperdagangkan dalam satu periode. Volume tinggi = minat pasar besar = harga lebih mudah bergerak.</div>
+        </div>
+        <div class="glossary-item">
+          <div class="glossary-term">🔒 Suspend / Auto Reject <span class="info-icon">i</span></div>
+          <div class="glossary-def">BEI dapat menghentikan perdagangan saham (suspend) jika ada informasi material. Auto reject terjadi bila harga menyimpang terlalu jauh dari acuan.</div>
+        </div>
+        <div class="glossary-item">
+          <div class="glossary-term">📑 IPO (Penawaran Umum Perdana)</div>
+          <div class="glossary-def">Pertama kalinya perusahaan menjual saham ke publik melalui bursa efek. Investor dapat berlangganan saham IPO melalui broker.</div>
+        </div>
+        <div class="glossary-item">
+          <div class="glossary-term">🧾 Harga Rata-rata (Avg Price)</div>
+          <div class="glossary-def">Rata-rata harga beli saham Anda. Jika beli 2 lot @Rp9.000 dan 1 lot @Rp9.300, avg price = (18.000+9.300)/3 lot = Rp9.100/lembar.</div>
+        </div>
+        <div class="glossary-item">
+          <div class="glossary-term">🎯 Target Harga & Stop Loss</div>
+          <div class="glossary-def">Target harga = level jual untuk ambil untung. Stop loss = level jual untuk batasi rugi. Strategi manajemen risiko wajib bagi trader.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RANKING -->
+    <div class="side-content" id="side-rank">
+      <div style="padding:12px 12px 6px;font-size:11px;color:var(--text-muted)">
+        Top investor berdasarkan total aset. Data disimpan lokal.
+      </div>
+      <div id="leaderboard-list"></div>
+      <div style="padding:12px">
+        <button class="btn btn-ghost" style="width:100%;justify-content:center;font-size:12px" onclick="saveScore()">
+          💾 Simpan Skor Saya
+        </button>
+      </div>
+    </div>
+  </div><!-- /sidebar -->
+
+</div><!-- /main -->
+
+<!-- TOAST -->
+<div id="toast-container"></div>
+
+<script>
+// ============================================================
+// DATA SAHAM
+// ============================================================
+const STOCKS_INIT = [
+  { code: 'BBCA', name: 'Bank BCA',        price: 9500,  sector: 'Perbankan'  },
+  { code: 'TLKM', name: 'Telkom Indonesia',price: 3800,  sector: 'Telekomunikasi' },
+  { code: 'GOTO', name: 'GoTo Group',       price: 71,    sector: 'Teknologi'  },
+  { code: 'ASII', name: 'Astra International', price: 5200, sector: 'Otomotif' },
+  { code: 'BBRI', name: 'Bank BRI',         price: 4900,  sector: 'Perbankan'  },
+  { code: 'UNVR', name: 'Unilever Indonesia',price: 2800, sector: 'Konsumer'   },
+  { code: 'HMSP', name: 'HM Sampoerna',     price: 810,   sector: 'Rokok'      },
+  { code: 'ANTM', name: 'Aneka Tambang',    price: 1620,  sector: 'Pertambangan'}
+];
+
+const INITIAL_CASH = 10_000_000;
+const COMMISSION = 0.003;
+const LOT_SIZE = 100;
+const UPDATE_INTERVAL = 5000;
+
+// ============================================================
+// STATE
+// ============================================================
+let state = {
+  playerName: '',
+  cash: INITIAL_CASH,
+  portfolio: {},   // { BBCA: { lots: 5, avgPrice: 9400 } }
+  history: [],     // [{type, code, lots, price, total, time}]
+  stocks: {},      // { BBCA: { price, change, changePct, open, volume, history: [] } }
+  quizScore: 0,
+  quizAnswered: false
+};
+
+// ============================================================
+// INIT
+// ============================================================
+function initStocks() {
+  STOCKS_INIT.forEach(s => {
+    state.stocks[s.code] = {
+      name: s.name,
+      sector: s.sector,
+      price: s.price,
+      open: s.price,
+      change: 0,
+      changePct: 0,
+      volume: Math.floor(Math.random() * 5000) + 500,
+      priceHistory: Array(20).fill(s.price)
+    };
+  });
+}
+
+function loadState() {
+  try {
+    const saved = localStorage.getItem('bursaedu_state');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      // merge saved state but keep stock init prices if no history
+      state.playerName = parsed.playerName || '';
+      state.cash = parsed.cash ?? INITIAL_CASH;
+      state.portfolio = parsed.portfolio || {};
+      state.history = parsed.history || [];
+      state.quizScore = parsed.quizScore || 0;
+      if (parsed.stocks) {
+        STOCKS_INIT.forEach(s => {
+          if (parsed.stocks[s.code]) {
+            state.stocks[s.code].price = parsed.stocks[s.code].price;
+            state.stocks[s.code].priceHistory = parsed.stocks[s.code].priceHistory || Array(20).fill(s.price);
+            state.stocks[s.code].volume = parsed.stocks[s.code].volume || 500;
+          }
+        });
+      }
+    }
+  } catch(e) { console.log('Load error', e); }
+}
+
+function saveState() {
+  try {
+    const toSave = {
+      playerName: state.playerName,
+      cash: state.cash,
+      portfolio: state.portfolio,
+      history: state.history,
+      quizScore: state.quizScore,
+      stocks: {}
+    };
+    Object.keys(state.stocks).forEach(code => {
+      toSave.stocks[code] = {
+        price: state.stocks[code].price,
+        priceHistory: state.stocks[code].priceHistory,
+        volume: state.stocks[code].volume
+      };
+    });
+    localStorage.setItem('bursaedu_state', JSON.stringify(toSave));
+  } catch(e) { console.log('Save error', e); }
+}
+
+// ============================================================
+// GAME START
+// ============================================================
+function startGame() {
+  const name = document.getElementById('name-input').value.trim();
+  if (!name) { showToast('⚠️', 'Masukkan nama Anda terlebih dahulu!', 'warn'); return; }
+  state.playerName = name;
+  document.getElementById('setup-modal').style.display = 'none';
+  document.getElementById('player-name-display').textContent = name;
+  saveState();
+  startClock();
+  updateCountdown();
+  renderQuiz();
+  renderLeaderboard();
+  // Use setTimeout so the browser repaints the layout (modal gone) before chart init
+  setTimeout(() => {
+    renderAll();
+    startPriceUpdates();
+    startNewsCycle();
+    showToast('🎉', `Selamat datang, ${name}! Simulasi dimulai dengan modal Rp 10.000.000`, 'info');
+  }, 80);
+}
+
+// ============================================================
+// CHECK EXISTING SESSION
+// ============================================================
+window.addEventListener('load', () => {
+  initStocks();
+  loadState();
+  if (state.playerName) {
+    document.getElementById('setup-modal').style.display = 'none';
+    document.getElementById('player-name-display').textContent = state.playerName;
+    document.getElementById('name-input').value = state.playerName;
+    startClock();
+    updateCountdown();
+    renderQuiz();
+    renderLeaderboard();
+    setTimeout(() => {
+      renderAll();
+      startPriceUpdates();
+      startNewsCycle();
+    }, 80);
+  }
+});
+
+// ============================================================
+// PRICE UPDATES
+// ============================================================
+let selectedCode = 'BBCA';
+let countdownVal = 5;
+let priceChart = null;
+let priceHistRef = {};
+
+function startPriceUpdates() {
+  updatePrices(true); // initial render without price change
+  setInterval(() => {
+    updatePrices(false);
+    saveState();
+  }, UPDATE_INTERVAL);
+}
+
+function updatePrices(skipChange) {
+  const rows = document.querySelectorAll('#stock-tbody tr');
+  Object.keys(state.stocks).forEach((code, idx) => {
+    const s = state.stocks[code];
+    if (!skipChange) {
+      const pct = (Math.random() * 0.06 - 0.03); // -3% to +3%
+      const oldPrice = s.price;
+      s.price = Math.max(1, Math.round(s.price * (1 + pct)));
+      s.change = s.price - s.open;
+      s.changePct = ((s.price - s.open) / s.open * 100);
+      s.volume += Math.floor(Math.random() * 200) + 50;
+      s.priceHistory = [...s.priceHistory.slice(-49), s.price];
+
+      const row = rows[idx];
+      if (row) {
+        if (s.price > oldPrice) {
+          row.classList.add('flash-up');
+          setTimeout(() => row.classList.remove('flash-up'), 700);
+        } else if (s.price < oldPrice) {
+          row.classList.add('flash-down');
+          setTimeout(() => row.classList.remove('flash-down'), 700);
+        }
+      }
+    }
+  });
+  renderStockTable();
+  renderProfileBanner();
+  renderPortfolio();
+  if (!skipChange) updateChart();
+  updateTickerTape();
+}
+
+function applyNewsEffect(code, multiplier) {
+  const s = state.stocks[code];
+  if (!s) return;
+  const pct = (Math.random() * 0.04 + 0.02) * multiplier; // 2-6%
+  s.price = Math.max(1, Math.round(s.price * (1 + pct)));
+  s.change = s.price - s.open;
+  s.changePct = (s.price - s.open) / s.open * 100;
+  s.priceHistory = [...s.priceHistory.slice(-49), s.price];
+  renderStockTable();
+  renderProfileBanner();
+  renderPortfolio();
+  if (selectedCode === code) updateChart();
+  updateTickerTape();
+}
+
+// ============================================================
+// TICKER TAPE
+// ============================================================
+function updateTickerTape() {
+  const codes = Object.keys(state.stocks);
+  let html = codes.map(code => {
+    const s = state.stocks[code];
+    const cls = s.changePct > 0 ? 'price-up' : s.changePct < 0 ? 'price-down' : 'price-same';
+    const sign = s.changePct > 0 ? '▲' : s.changePct < 0 ? '▼' : '▬';
+    return `<span class="tick-item">
+      <span class="tick-code">${code}</span>
+      <span class="tick-price">${fmt(s.price)}</span>
+      <span class="tick-change ${cls}">${sign}${Math.abs(s.changePct).toFixed(2)}%</span>
+    </span>`;
+  }).join('');
+  // Duplicate for seamless loop
+  document.getElementById('ticker-inner').innerHTML = html + html;
+}
+
+// ============================================================
+// STOCK TABLE
+// ============================================================
+function renderStockTable() {
+  const tbody = document.getElementById('stock-tbody');
+  let html = '';
+  Object.keys(state.stocks).forEach(code => {
+    const s = state.stocks[code];
+    const pct = s.changePct;
+    const dirCls = pct > 0 ? 'price-up' : pct < 0 ? 'price-down' : 'price-same';
+    const badgeCls = pct > 0 ? 'badge-up' : pct < 0 ? 'badge-down' : 'badge-flat';
+    const arrow = pct > 0 ? '▲' : pct < 0 ? '▼' : '▬';
+    const myLots = (state.portfolio[code] || {}).lots || 0;
+    const selCls = selectedCode === code ? 'selected' : '';
+    html += `<tr onclick="selectStock('${code}')" class="${selCls}">
+      <td class="td-code">${code}</td>
+      <td><div style="font-size:13px">${s.name}</div><div style="font-size:10px;color:var(--text-muted)">${s.sector}</div></td>
+      <td class="td-num ${dirCls}">${fmt(s.price)}</td>
+      <td class="td-num ${dirCls}">${s.change >= 0 ? '+' : ''}${fmt(s.change)}</td>
+      <td class="td-num"><span class="badge ${badgeCls}">${arrow} ${Math.abs(pct).toFixed(2)}%</span></td>
+      <td class="td-num" style="color:var(--text-muted)">${s.volume.toLocaleString('id')}</td>
+      <td class="td-num">${myLots > 0 ? `<span style="color:var(--accent);font-weight:700">${myLots}</span>` : '<span style="color:var(--text-muted)">–</span>'}</td>
+    </tr>`;
+  });
+  tbody.innerHTML = html;
+}
+
+// ============================================================
+// SELECT STOCK
+// ============================================================
+function selectStock(code) {
+  selectedCode = code;
+  const s = state.stocks[code];
+  document.getElementById('trade-code').textContent = code;
+  document.getElementById('trade-name').textContent = s.name;
+  const priceCls = s.changePct > 0 ? 'price-up' : s.changePct < 0 ? 'price-down' : '';
+  document.getElementById('trade-price').className = `trade-price ${priceCls}`;
+  document.getElementById('trade-price').textContent = fmt(s.price);
+  document.getElementById('chart-title').textContent = `📉 Grafik — ${code} (${s.name})`;
+  document.getElementById('lot-input').value = 1;
+  updateTradeCalc();
+  renderStockTable();
+  // Reinit chart for the selected stock (ensures fresh data + correct sizing)
+  requestAnimationFrame(() => initChart());
+
+  // Mobile: show trade panel
+  document.getElementById('trade-panel').classList.add('open');
+}
+
+// ============================================================
+// TRADE CALC
+// ============================================================
+function updateTradeCalc() {
+  const s = state.stocks[selectedCode];
+  if (!s) return;
+  const lots = parseInt(document.getElementById('lot-input').value) || 1;
+  const shares = lots * LOT_SIZE;
+  const subtotal = shares * s.price;
+  const fee = Math.round(subtotal * COMMISSION);
+  const total = subtotal + fee;
+  document.getElementById('calc-price').textContent = fmt(s.price);
+  document.getElementById('calc-shares').textContent = `${shares.toLocaleString('id')} lembar`;
+  document.getElementById('calc-fee').textContent = fmt(fee);
+  document.getElementById('calc-total').textContent = fmt(total);
+  document.getElementById('trade-price').textContent = fmt(s.price);
+}
+
+function adjustLot(delta) {
+  const input = document.getElementById('lot-input');
+  const val = Math.max(1, (parseInt(input.value) || 1) + delta);
+  input.value = val;
+  updateTradeCalc();
+}
+
+// ============================================================
+// EXECUTE TRADE
+// ============================================================
+function executeTrade(type) {
+  const code = selectedCode;
+  const s = state.stocks[code];
+  if (!s) { showToast('⚠️', 'Pilih saham terlebih dahulu!', 'warn'); return; }
+  const lots = parseInt(document.getElementById('lot-input').value) || 1;
+  if (lots < 1) { showToast('⚠️', 'Jumlah lot minimal 1!', 'warn'); return; }
+  const shares = lots * LOT_SIZE;
+  const subtotal = shares * s.price;
+  const fee = Math.round(subtotal * COMMISSION);
+  const total = subtotal + fee;
+
+  if (type === 'buy') {
+    if (total > state.cash) {
+      showToast('❌', `Saldo tidak cukup! Perlu ${fmt(total)} tapi hanya ada ${fmt(state.cash)}`, 'error');
+      return;
+    }
+    state.cash -= total;
+    if (!state.portfolio[code]) state.portfolio[code] = { lots: 0, avgPrice: 0 };
+    const p = state.portfolio[code];
+    const oldShares = p.lots * LOT_SIZE;
+    p.avgPrice = Math.round((p.avgPrice * oldShares + subtotal) / (oldShares + shares));
+    p.lots += lots;
+    addHistory('buy', code, lots, s.price, total);
+    showToast('✅', `Beli ${lots} lot ${code} @${fmt(s.price)} sukses! Total: ${fmt(total)}`, 'success');
+    showTradeEducation('buy');
+  } else {
+    const owned = (state.portfolio[code] || {}).lots || 0;
+    if (lots > owned) {
+      showToast('❌', `Anda hanya memiliki ${owned} lot ${code}!`, 'error');
+      return;
+    }
+    const proceeds = subtotal - fee;
+    state.cash += proceeds;
+    const p = state.portfolio[code];
+    p.lots -= lots;
+    if (p.lots === 0) delete state.portfolio[code];
+    addHistory('sell', code, lots, s.price, proceeds);
+    const costBasis = (lots * LOT_SIZE) * p?.avgPrice || s.price;
+    const pl = proceeds - subtotal;
+    if (pl >= 0) {
+      showToast('📤', `Jual ${lots} lot ${code} @${fmt(s.price)}. Profit: +${fmt(pl)}`, 'success');
+    } else {
+      showToast('📤', `Jual ${lots} lot ${code} @${fmt(s.price)}. Rugi: ${fmt(pl)}`, 'warn');
+    }
+    showTradeEducation('sell');
+  }
+  saveState();
+  renderAll();
+}
+
+function showTradeEducation(type) {
+  const msgs = {
+    buy: [
+      '💡 Tip: Beli saat harga turun (buy the dip) bisa menurunkan harga rata-rata Anda!',
+      '📚 Ingat: Diversifikasi ke beberapa saham mengurangi risiko!',
+      '🎯 Strategi DCA: Beli rutin setiap bulan tanpa peduli harga saat ini.'
+    ],
+    sell: [
+      '💡 Tip: Jual bertahap (scaling out) dapat mengamankan profit sambil biarkan sebagian saham tumbuh.',
+      '📚 Capital Gain dikenai pajak 0.1% dari nilai transaksi jual di BEI nyata.',
+      '🎯 Selalu miliki target harga sebelum membeli agar tahu kapan waktu jual yang tepat.'
+    ]
+  };
+  const arr = msgs[type];
+  const msg = arr[Math.floor(Math.random() * arr.length)];
+  setTimeout(() => showToast('📖', msg, 'edu'), 1200);
+}
+
+// ============================================================
+// HISTORY
+// ============================================================
+function addHistory(type, code, lots, price, total) {
+  state.history.unshift({
+    type, code, lots, price, total,
+    time: new Date().toLocaleTimeString('id-ID')
+  });
+  if (state.history.length > 50) state.history.pop();
+  renderHistory();
+}
+
+function renderHistory() {
+  const el = document.getElementById('history-list');
+  if (!state.history.length) {
+    el.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-muted);font-size:12px">Belum ada transaksi</div>';
+    return;
+  }
+  el.innerHTML = state.history.slice(0, 20).map(h => `
+    <div class="hist-row">
+      <span class="hist-type hist-${h.type}">${h.type === 'buy' ? 'BELI' : 'JUAL'}</span>
+      <div class="hist-detail">
+        <div style="font-weight:600;color:var(--text)">${h.code}</div>
+        <div>${h.lots} lot @${fmt(h.price)} · ${h.time}</div>
+      </div>
+      <div class="hist-amount">${h.type === 'buy' ? '-' : '+'}${fmt(h.total)}</div>
+    </div>
+  `).join('');
+}
+
+function clearHistory() {
+  if (!confirm('Hapus semua riwayat transaksi?')) return;
+  state.history = [];
+  saveState();
+  renderHistory();
+}
+
+// ============================================================
+// PORTFOLIO
+// ============================================================
+function renderPortfolio() {
+  const el = document.getElementById('portfolio-list');
+  const codes = Object.keys(state.portfolio).filter(c => state.portfolio[c].lots > 0);
+  if (!codes.length) {
+    el.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:12px">Belum ada saham. Beli saham dari tabel di atas!</div>';
+    document.getElementById('port-summary').textContent = '';
+    return;
+  }
+
+  let totalValue = 0;
+  let totalCost = 0;
+  let html = `<div style="padding:8px 16px;display:grid;grid-template-columns:80px 1fr 1fr 1fr;gap:8px;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);border-bottom:1px solid var(--border)">
+    <div>Kode</div><div style="text-align:right">Harga Beli<br>Avg</div>
+    <div style="text-align:right">Nilai Saat Ini</div>
+    <div style="text-align:right">Untung/Rugi</div>
+  </div>`;
+
+  codes.forEach(code => {
+    const p = state.portfolio[code];
+    const s = state.stocks[code];
+    const shares = p.lots * LOT_SIZE;
+    const costValue = shares * p.avgPrice;
+    const currentValue = shares * s.price;
+    const pl = currentValue - costValue;
+    const plPct = costValue > 0 ? (pl / costValue * 100) : 0;
+    totalValue += currentValue;
+    totalCost += costValue;
+    const plCls = pl >= 0 ? 'positive' : 'negative';
+    const plSign = pl >= 0 ? '+' : '';
+
+    html += `<div class="portfolio-row">
+      <div>
+        <div class="port-code">${code}</div>
+        <div class="port-lot">${p.lots} lot</div>
+      </div>
+      <div class="port-num">
+        <div>${fmt(p.avgPrice)}</div>
+        <div style="font-size:10px;color:var(--text-muted)">${fmt(s.price)}/skrg</div>
+      </div>
+      <div class="port-num">${fmt(currentValue)}</div>
+      <div class="port-num stat-value ${plCls}" style="font-size:13px">
+        ${plSign}${fmt(pl)}<br>
+        <span style="font-size:10px">${plSign}${plPct.toFixed(2)}%</span>
+      </div>
+    </div>`;
+  });
+
+  el.innerHTML = html;
+  const totalPl = totalValue - totalCost;
+  const totalPlCls = totalPl >= 0 ? 'color:var(--green)' : 'color:var(--red)';
+  document.getElementById('port-summary').innerHTML = `
+    Total nilai: ${fmt(totalValue)} · 
+    <span style="${totalPlCls}">${totalPl >= 0 ? '+' : ''}${fmt(totalPl)}</span>
+  `;
+}
+
+// ============================================================
+// PROFILE BANNER
+// ============================================================
+function renderProfileBanner() {
+  let portValue = 0;
+  Object.keys(state.portfolio).forEach(code => {
+    const p = state.portfolio[code];
+    if (p.lots > 0 && state.stocks[code]) {
+      portValue += p.lots * LOT_SIZE * state.stocks[code].price;
+    }
+  });
+  const total = state.cash + portValue;
+  const pl = total - INITIAL_CASH;
+  const plCls = pl >= 0 ? 'positive' : 'negative';
+
+  document.getElementById('stat-cash').textContent = fmt(state.cash);
+  document.getElementById('stat-portfolio').textContent = fmt(portValue);
+  const totalEl = document.getElementById('stat-total');
+  totalEl.textContent = fmt(total);
+  totalEl.className = `stat-value ${plCls}`;
+}
+
+// ============================================================
+// CHART
+// ============================================================
+function initChart() {
+  // Destroy old instance if exists
+  if (priceChart) {
+    priceChart.destroy();
+    priceChart = null;
+  }
+
+  const canvas = document.getElementById('priceChart');
+  if (!canvas) return;
+
+  // Explicitly size canvas to its container
+  const wrap = document.getElementById('chart-wrap');
+  canvas.width  = wrap.clientWidth  || 600;
+  canvas.height = wrap.clientHeight || 240;
+
+  const s = state.stocks[selectedCode];
+  const labels = s.priceHistory.map((_, i) => {
+    if (i === s.priceHistory.length - 1) return 'Skrg';
+    if (i % 5 === 0) return `-${s.priceHistory.length - 1 - i}`;
+    return '';
+  });
+
+  priceChart = new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: selectedCode,
+        data: s.priceHistory,
+        borderColor: '#0ea5e9',
+        backgroundColor: 'rgba(14,165,233,0.08)',
+        borderWidth: 2,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        fill: true,
+        tension: 0.4
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 300 },
+      interaction: { intersect: false, mode: 'index' },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1a2235',
+          borderColor: '#1e3a5f',
+          borderWidth: 1,
+          titleColor: '#94a3b8',
+          bodyColor: '#e2e8f0',
+          callbacks: {
+            label: c => `Rp ${c.raw.toLocaleString('id-ID')}`
+          }
+        }
+      },
+      scales: {
+        x: {
+          display: true,
+          grid: { color: 'rgba(30,58,95,0.4)' },
+          ticks: { color: '#64748b', font: { size: 10 }, maxTicksLimit: 8 }
+        },
+        y: {
+          display: true,
+          position: 'right',
+          grid: { color: 'rgba(30,58,95,0.4)' },
+          ticks: {
+            color: '#64748b',
+            font: { size: 10 },
+            callback: v => 'Rp ' + v.toLocaleString('id-ID')
+          }
+        }
+      }
+    }
+  });
+}
+
+function updateChart() {
+  if (!priceChart) { initChart(); return; }
+  const s = state.stocks[selectedCode];
+
+  priceChart.data.labels = s.priceHistory.map((_, i) => {
+    if (i === s.priceHistory.length - 1) return 'Skrg';
+    if (i % 5 === 0) return `-${s.priceHistory.length - 1 - i}`;
+    return '';
+  });
+  priceChart.data.datasets[0].data = [...s.priceHistory];
+  priceChart.data.datasets[0].label = selectedCode;
+
+  // Dynamic color based on trend
+  const recent = s.priceHistory;
+  const trending = recent.length < 2 || recent[recent.length - 1] >= recent[recent.length - 2];
+  const color = trending ? '#22c55e' : '#ef4444';
+  priceChart.data.datasets[0].borderColor = color;
+  priceChart.data.datasets[0].backgroundColor = trending ? 'rgba(34,197,94,0.07)' : 'rgba(239,68,68,0.07)';
+
+  priceChart.update('none');
+}
+
+// ============================================================
+// NEWS
+// ============================================================
+const NEWS_TEMPLATES = [
+  { type: 'bull', code: 'BBCA', text: 'OJK laporkan DPK perbankan tumbuh 8.2% YoY, BBCA catat likuiditas tertinggi.', effect: 0.015 },
+  { type: 'bear', code: 'BBCA', text: 'Suku bunga BI naik 25 bps, margin perbankan tertekan. Analis rekomendasikan wait-and-see.', effect: -0.012 },
+  { type: 'bull', code: 'TLKM', text: 'Telkom raih kontrak fiber optik senilai Rp 2.4T dari pemerintah pusat.', effect: 0.018 },
+  { type: 'bear', code: 'GOTO', text: 'GoTo laporkan kerugian kuartalan melebar 32%, tekanan kompetisi semakin ketat.', effect: -0.025 },
+  { type: 'bull', code: 'GOTO', text: 'Kolaborasi GoTo–Pertamina dalam platform EV resmi diluncurkan, sentimen positif.', effect: 0.028 },
+  { type: 'bull', code: 'ASII', text: 'Penjualan mobil nasional Maret capai 102.000 unit, ASII kuasai 54% pangsa pasar.', effect: 0.014 },
+  { type: 'bear', code: 'ASII', text: 'Harga nikel turun, margin bisnis motor listrik ASII tertekan.', effect: -0.011 },
+  { type: 'bull', code: 'BBRI', text: 'BRI perpanjang program KUR UMKM, penyaluran kredit mikro capai Rp 320T.', effect: 0.016 },
+  { type: 'bull', code: 'UNVR', text: 'Unilever luncurkan 15 produk baru kategori premium, ekspansi pasar rural dipercepat.', effect: 0.012 },
+  { type: 'bear', code: 'UNVR', text: 'Daya beli konsumen melemah, volume penjualan FMCG turun 3.1% QoQ.', effect: -0.014 },
+  { type: 'bear', code: 'HMSP', text: 'Pemerintah naikkan cukai rokok 10%, margin emiten rokok tertekan signifikan.', effect: -0.022 },
+  { type: 'bull', code: 'ANTM', text: 'Harga emas dunia menembus USD 2.400/oz, kinerja ANTM diproyeksikan melonjak.', effect: 0.03 },
+  { type: 'bear', code: 'ANTM', text: 'Ekspor mineral mentah terhambat regulasi baru, stok bauksit ANTM menumpuk.', effect: -0.02 },
+  { type: 'neutral', code: null, text: 'Indeks IHSG ditutup menguat tipis 0.3% ditopang sektor energi dan infrastruktur.' },
+  { type: 'neutral', code: null, text: 'Bank Indonesia pertahankan suku bunga di level 6.25%, pasar merespons netral.' },
+  { type: 'bull', code: 'BBRI', text: 'Kuartal I: Laba bersih BRI tumbuh 12.4% YoY, NPL terjaga di 2.3%.', effect: 0.019 },
+];
+
+let newsIdx = 0;
+const newsTimes = [];
+
+function startNewsCycle() {
+  pushNews();
+  setInterval(pushNews, 18000);
+}
+
+function pushNews() {
+  const item = NEWS_TEMPLATES[newsIdx % NEWS_TEMPLATES.length];
+  newsIdx++;
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString('id-ID', { hour:'2-digit', minute:'2-digit' });
+
+  const feed = document.getElementById('news-feed');
+  const el = document.createElement('div');
+  el.className = 'news-item';
+  el.innerHTML = `
+    <div class="news-header">
+      <span class="news-badge ${item.type}">${item.type === 'bull' ? '🟢 BULLISH' : item.type === 'bear' ? '🔴 BEARISH' : '⚪ NETRAL'}</span>
+      ${item.code ? `<span style="font-size:11px;font-weight:700;color:var(--accent)">${item.code}</span>` : ''}
+      <span class="news-time">${timeStr}</span>
+    </div>
+    <div class="news-text">${item.text}</div>
+    ${item.effect ? `<div class="news-impact ${item.type === 'bull' ? 'price-up' : 'price-down'}">
+      Estimasi dampak: ${item.type === 'bull' ? '+' : ''}${(item.effect * 100).toFixed(1)}% terhadap ${item.code}
+    </div>` : ''}
+  `;
+  feed.insertBefore(el, feed.firstChild);
+
+  // Keep max 10 news
+  while (feed.children.length > 10) feed.removeChild(feed.lastChild);
+
+  // Apply price effect
+  if (item.code && item.effect) {
+    setTimeout(() => applyNewsEffect(item.code, item.effect > 0 ? 1 : -1), 1500);
+  }
+}
+
+// ============================================================
+// LEADERBOARD
+// ============================================================
+function saveScore() {
+  let portValue = 0;
+  Object.keys(state.portfolio).forEach(code => {
+    const p = state.portfolio[code];
+    if (p.lots > 0 && state.stocks[code]) portValue += p.lots * LOT_SIZE * state.stocks[code].price;
+  });
+  const total = state.cash + portValue;
+  const lb = JSON.parse(localStorage.getItem('bursaedu_lb') || '[]');
+  const existing = lb.findIndex(e => e.name === state.playerName);
+  const entry = { name: state.playerName, score: total, date: new Date().toLocaleDateString('id-ID') };
+  if (existing >= 0) {
+    if (total > lb[existing].score) lb[existing] = entry;
+  } else {
+    lb.push(entry);
+  }
+  lb.sort((a, b) => b.score - a.score);
+  localStorage.setItem('bursaedu_lb', JSON.stringify(lb.slice(0, 20)));
+  renderLeaderboard();
+  showToast('🏆', `Skor disimpan! Total aset: ${fmt(total)}`, 'success');
+}
+
+function renderLeaderboard() {
+  const lb = JSON.parse(localStorage.getItem('bursaedu_lb') || '[]');
+  const el = document.getElementById('leaderboard-list');
+  if (!lb.length) {
+    el.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-muted);font-size:12px">Belum ada skor tersimpan.</div>';
+    return;
+  }
+  const rankClass = ['gold', 'silver', 'bronze'];
+  const rankEmoji = ['🥇', '🥈', '🥉'];
+  el.innerHTML = lb.map((e, i) => {
+    const rc = rankClass[i] || '';
+    const rLabel = rankEmoji[i] || (i + 1);
+    const isMe = e.name === state.playerName;
+    return `<div class="lb-row" style="${isMe ? 'background:rgba(14,165,233,0.07)' : ''}">
+      <div class="lb-rank ${rc}">${rLabel}</div>
+      <div class="lb-name">${e.name}${isMe ? ' <span style="color:var(--accent);font-size:10px">(Anda)</span>' : ''}</div>
+      <div class="lb-score ${e.score >= INITIAL_CASH ? 'price-up' : 'price-down'}">${fmt(e.score)}</div>
+    </div>`;
+  }).join('');
+}
+
+// ============================================================
+// QUIZ
+// ============================================================
+const QUIZZES = [
+  {
+    q: '1 lot saham di Bursa Efek Indonesia (BEI) setara dengan berapa lembar saham?',
+    opts: ['10 lembar', '50 lembar', '100 lembar', '1000 lembar'],
+    ans: 2,
+    exp: 'BEI menetapkan bahwa 1 lot = 100 lembar saham sejak tahun 2014. Sebelumnya 1 lot = 500 lembar.'
+  },
+  {
+    q: 'Apa yang dimaksud dengan "diversifikasi" dalam investasi?',
+    opts: ['Menjual semua saham sekaligus', 'Menyebar investasi ke berbagai aset', 'Membeli saham hanya satu emiten', 'Menabung di deposito bank'],
+    ans: 1,
+    exp: 'Diversifikasi = menyebar investasi ke berbagai aset/emiten agar risiko tidak terkonsentrasi di satu tempat. "Don\'t put all eggs in one basket."'
+  },
+  {
+    q: 'Singkatan OJK dalam pasar modal Indonesia adalah...',
+    opts: ['Organisasi Jual Keuangan', 'Otoritas Jasa Keuangan', 'Operasional Jasa Korporasi', 'Obligasi dan Jaminan Kredit'],
+    ans: 1,
+    exp: 'OJK (Otoritas Jasa Keuangan) adalah lembaga pemerintah yang mengawasi dan mengatur seluruh sektor jasa keuangan di Indonesia.'
+  },
+  {
+    q: 'Strategi "Dollar Cost Averaging" (DCA) adalah...',
+    opts: ['Membeli saham hanya saat harga tertinggi', 'Menjual saham setiap bulan secara rutin', 'Membeli investasi rutin dalam jumlah tetap', 'Menukar saham dengan dolar AS'],
+    ans: 2,
+    exp: 'DCA = membeli investasi dengan jumlah nominal tetap secara rutin (misal tiap bulan), terlepas dari kondisi harga pasar. Strategi ini membantu rata-rata harga beli.'
+  },
+  {
+    q: 'Apa yang terjadi ketika perusahaan membagikan DIVIDEN?',
+    opts: ['Harga saham naik 2x lipat', 'Investor mendapat bagian laba perusahaan', 'Saham perusahaan dijual ke publik', 'Emiten dihapus dari bursa'],
+    ans: 1,
+    exp: 'Dividen adalah pembagian sebagian keuntungan perusahaan kepada pemegang saham, biasanya dalam bentuk uang tunai per saham yang dimiliki.'
+  },
+  {
+    q: 'IHSG adalah singkatan dari...',
+    opts: ['Investasi Harian Saham Global', 'Indeks Harga Saham Gabungan', 'Instrumen Hedging Saham Gabungan', 'Ikatan Hukum Saham Gabungan'],
+    ans: 1,
+    exp: 'IHSG (Indeks Harga Saham Gabungan) mengukur kinerja seluruh saham yang tercatat di BEI. Ibarat "termometer" kondisi pasar modal Indonesia secara keseluruhan.'
+  },
+  {
+    q: 'Apa arti "bearish" dalam dunia saham?',
+    opts: ['Pasar sedang naik kuat', 'Investor optimis besar-besaran', 'Sentimen negatif, harga cenderung turun', 'Saham baru listing di bursa'],
+    ans: 2,
+    exp: 'Bearish = kondisi pasar dengan sentimen negatif, harga saham cenderung turun. Kebalikannya adalah "bullish" = sentimen positif, harga cenderung naik.'
+  }
+];
+
+let currentQuiz = 0;
+
+function renderQuiz() {
+  currentQuiz = state.quizScore % QUIZZES.length;
+  const q = QUIZZES[currentQuiz];
+  document.getElementById('quiz-score-display').textContent = `Skor: ${state.quizScore}`;
+  document.getElementById('quiz-area').innerHTML = `
+    <div class="quiz-question">${q.q}</div>
+    <div class="quiz-options">
+      ${q.opts.map((o, i) => `<div class="quiz-option" onclick="answerQuiz(${i})" id="qopt-${i}">${String.fromCharCode(65+i)}. ${o}</div>`).join('')}
+    </div>
+    <div class="quiz-explanation" id="quiz-exp">${q.exp}</div>
+    <div id="quiz-next" style="display:none;margin-top:10px">
+      <button class="btn btn-primary" style="width:100%;justify-content:center" onclick="nextQuiz()">Soal Berikutnya →</button>
+    </div>
+  `;
+}
+
+function answerQuiz(idx) {
+  const q = QUIZZES[currentQuiz];
+  const opts = document.querySelectorAll('.quiz-option');
+  opts.forEach((o, i) => {
+    o.style.pointerEvents = 'none';
+    if (i === q.ans) o.classList.add('correct');
+    else if (i === idx && i !== q.ans) o.classList.add('wrong');
+  });
+  document.getElementById('quiz-exp').style.display = 'block';
+  document.getElementById('quiz-next').style.display = 'block';
+  if (idx === q.ans) {
+    state.quizScore++;
+    saveState();
+    document.getElementById('quiz-score-display').textContent = `Skor: ${state.quizScore}`;
+    showToast('🎓', 'Benar! +1 poin pengetahuan investasi', 'success');
+  } else {
+    showToast('💡', `Kurang tepat. ${q.exp.substring(0, 60)}...`, 'info');
+  }
+}
+
+function nextQuiz() {
+  currentQuiz = (currentQuiz + 1) % QUIZZES.length;
+  renderQuiz();
+}
+
+// ============================================================
+// SIDEBAR TABS
+// ============================================================
+function switchSideTab(tab) {
+  document.querySelectorAll('#sidebar .side-tab').forEach((t, i) => {
+    const tabs = ['news', 'learn', 'glossary', 'rank'];
+    t.classList.toggle('active', tabs[i] === tab);
+  });
+  document.querySelectorAll('.side-content').forEach(el => el.classList.remove('active'));
+  document.getElementById(`side-${tab}`).classList.add('active');
+}
+
+// ============================================================
+// MOBILE TABS
+// ============================================================
+function showMobileTab(tab) {
+  document.querySelectorAll('#mobile-tabs .side-tab').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  const sidebar = document.getElementById('sidebar');
+  const content = document.getElementById('content-area');
+  if (tab === 'market') {
+    sidebar.classList.remove('mobile-active');
+    content.style.display = '';
+  } else if (tab === 'portfolio') {
+    sidebar.classList.remove('mobile-active');
+    content.style.display = '';
+    setTimeout(() => document.getElementById('portfolio-list').scrollIntoView({ behavior: 'smooth' }), 100);
+  } else if (tab === 'edu') {
+    sidebar.classList.add('mobile-active');
+    switchSideTab('learn');
+  } else if (tab === 'news') {
+    sidebar.classList.add('mobile-active');
+    switchSideTab('news');
+  }
+}
+
+// ============================================================
+// CLOCK
+// ============================================================
+function startClock() {
+  function tick() {
+    const now = new Date();
+    document.getElementById('clock').textContent = now.toLocaleTimeString('id-ID');
+  }
+  tick();
+  setInterval(tick, 1000);
+}
+
+// ============================================================
+// COUNTDOWN
+// ============================================================
+function updateCountdown() {
+  let count = 5;
+  setInterval(() => {
+    count--;
+    if (count <= 0) count = 5;
+    document.getElementById('update-countdown').textContent = `Update dalam ${count}s`;
+  }, 1000);
+}
+
+// ============================================================
+// TOAST
+// ============================================================
+function showToast(icon, msg, type) {
+  const container = document.getElementById('toast-container');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  const colors = {
+    success: 'var(--green)',
+    error: 'var(--red)',
+    warn: 'var(--gold)',
+    info: 'var(--accent)',
+    edu: '#a78bfa'
+  };
+  el.style.borderLeftColor = colors[type] || 'var(--border-light)';
+  el.style.borderLeftWidth = '3px';
+  el.innerHTML = `<div class="toast-icon">${icon}</div><div class="toast-msg">${msg}</div>`;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.animation = 'none';
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(10px)';
+    el.style.transition = 'all 0.3s';
+    setTimeout(() => el.remove(), 300);
+  }, 4000);
+}
+
+// ============================================================
+// FORMAT
+// ============================================================
+function fmt(n) {
+  if (n === null || n === undefined) return 'Rp 0';
+  return 'Rp ' + Math.round(n).toLocaleString('id-ID');
+}
+
+// ============================================================
+// RENDER ALL
+// ============================================================
+function renderAll() {
+  renderStockTable();
+  renderProfileBanner();
+  renderPortfolio();
+  renderHistory();
+  updateTickerTape();
+  // Defer chart init so the canvas container has actual pixel dimensions
+  requestAnimationFrame(() => {
+    if (!priceChart) {
+      initChart();
+    } else {
+      updateChart();
+    }
+  });
+}
+
+// ============================================================
+// NAME INPUT - ENTER KEY
+// ============================================================
+document.getElementById('name-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') startGame();
+});
+
+// ============================================================
+// RESET FUNCTIONS
+// ============================================================
+function showResetModal() {
+  document.getElementById('reset-modal').style.display = 'flex';
+}
+
+function closeResetModal() {
+  document.getElementById('reset-modal').style.display = 'none';
+}
+
+function resetGame(fullReset) {
+  const confirmMsg = fullReset
+    ? 'Reset TOTAL: semua data (portofolio, riwayat, leaderboard) akan dihapus. Lanjutkan?'
+    : 'Reset portofolio dan modal ke Rp 10.000.000? Riwayat transaksi juga akan dihapus.';
+
+  if (!confirm(confirmMsg)) return;
+
+  // Destroy chart instance
+  if (priceChart) { priceChart.destroy(); priceChart = null; }
+
+  if (fullReset) {
+    // Wipe everything from localStorage
+    localStorage.removeItem('bursaedu_state');
+    localStorage.removeItem('bursaedu_lb');
+    // Reload page to show setup modal fresh
+    location.reload();
+    return;
+  }
+
+  // Soft reset: keep name, wipe portfolio/cash/history
+  state.cash = INITIAL_CASH;
+  state.portfolio = {};
+  state.history = [];
+  state.quizScore = 0;
+
+  // Reset stock prices to initial values
+  STOCKS_INIT.forEach(s => {
+    state.stocks[s.code].price = s.price;
+    state.stocks[s.code].open  = s.price;
+    state.stocks[s.code].change    = 0;
+    state.stocks[s.code].changePct = 0;
+    state.stocks[s.code].volume    = Math.floor(Math.random() * 5000) + 500;
+    state.stocks[s.code].priceHistory = Array(20).fill(s.price);
+  });
+
+  saveState();
+  closeResetModal();
+
+  // Re-render everything
+  setTimeout(() => {
+    renderAll();
+    renderQuiz();
+    renderLeaderboard();
+    showToast('🔄', 'Portofolio direset! Modal kembali ke Rp 10.000.000', 'info');
+  }, 80);
+}
+
+// Lot input change
+document.getElementById('lot-input').addEventListener('input', updateTradeCalc);
+</script>
+</body>
+</html>
